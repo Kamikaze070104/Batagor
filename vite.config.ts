@@ -5,4 +5,11 @@ import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
   plugins: [tailwindcss(), reactRouter(), tsconfigPaths()],
+  build: {
+    chunkSizeWarningLimit: 1600,
+    sourcemap: false,
+  },
+  ssr: {
+    noExternal: ["react-map-gl", "maplibre-gl"],
+  },
 });

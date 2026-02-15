@@ -8,9 +8,14 @@ function getFrameSrc(index: number): string {
     return `/sequence/ezgif-frame-${num}.jpg`;
 }
 
-export default function ImageSequence() {
+interface ImageSequenceProps {
+    children?: React.ReactNode;
+}
+
+export default function ImageSequence({ children }: ImageSequenceProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    const overlayRef = useRef<HTMLDivElement>(null);
     const imagesRef = useRef<HTMLImageElement[]>([]);
     const frameRef = useRef({ value: 0 });
     const [loadProgress, setLoadProgress] = useState(0);
@@ -103,10 +108,7 @@ export default function ImageSequence() {
             import("gsap/ScrollTrigger").then(({ ScrollTrigger }) => {
                 gsap.registerPlugin(ScrollTrigger);
 
-                const tween = gsap.to(frameRef.current, {
-                    value: FRAME_COUNT - 1,
-                    snap: "value",
-                    ease: "none",
+                const timeline = gsap.timeline({
                     scrollTrigger: {
                         trigger: container,
                         start: "top top",
@@ -115,13 +117,35 @@ export default function ImageSequence() {
                         pin: true,
                         anticipatePin: 1,
                     },
+                });
+
+                // Frame animation
+                timeline.to(frameRef.current, {
+                    value: FRAME_COUNT - 1,
+                    snap: "value",
+                    ease: "none",
                     onUpdate: () => {
                         drawFrame(frameRef.current.value);
                     },
                 });
 
+                // Overlay fade out animation (fades out in the first 10% of scroll)
+                if (overlayRef.current && children) {
+                    gsap.to(overlayRef.current, {
+                        opacity: 0,
+                        y: -50,
+                        ease: "power2.in",
+                        scrollTrigger: {
+                            trigger: container,
+                            start: "top top",
+                            end: "+=500", // Fade out quickly
+                            scrub: true,
+                        },
+                    });
+                }
+
                 gsapCleanup = () => {
-                    tween.kill();
+                    timeline.kill();
                     ScrollTrigger.getAll().forEach((t) => t.kill());
                 };
             });
@@ -131,24 +155,30 @@ export default function ImageSequence() {
             window.removeEventListener("resize", resizeCanvas);
             gsapCleanup?.();
         };
-    }, [isLoaded]);
+    }, [isLoaded, children]);
 
     return (
         <div ref={containerRef} className="relative w-full h-screen bg-black">
             {/* Loading overlay */}
             {!isLoaded && (
-                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-stone-950">
-                    <div className="relative w-48 h-1 overflow-hidden rounded-full bg-stone-800">
-                        <div
-                            className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-amber-500 to-orange-400 transition-all duration-300 ease-out"
-                            style={{ width: `${loadProgress}%` }}
-                        />
+                <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-stone-950">
+                    <div className="flex flex-col items-center gap-4">
+                        <div className="h-12 w-12 animate-spin rounded-full border-4 border-stone-800 border-t-amber-500"></div>
+                        <p className="font-display text-xl font-bold text-stone-500 tracking-widest uppercase">
+                            Memuat {loadProgress}%
+                        </p>
                     </div>
-                    <p className="mt-4 text-sm font-medium tracking-widest text-stone-500 uppercase">
-                        Loading {loadProgress}%
-                    </p>
                 </div>
             )}
+
+            {/* Hero Overlay Content */}
+            <div
+                ref={overlayRef}
+                className={`absolute inset-0 z-30 flex items-center justify-center transition-opacity duration-700 ${isLoaded ? "opacity-100" : "opacity-0"
+                    }`}
+            >
+                {children}
+            </div>
 
             {/* Canvas */}
             <canvas
@@ -156,6 +186,8 @@ export default function ImageSequence() {
                 className={`block w-full h-full transition-opacity duration-700 ${isLoaded ? "opacity-100" : "opacity-0"
                     }`}
             />
+
+            {/* Scroll indicator overlay (optional, separate from children if needed, but here part of layout) */}
         </div>
     );
 }
